@@ -27,6 +27,16 @@ public func makeSurfaceDisruptionAreaDisplay(
     )
 }
 
+public func makeSurfaceDisruptionTotalAreaDisplay(
+    acceptedAreaSquareMeters: Double,
+    areaUnitChoice: AreaUnitChoice
+) -> SurfaceDisruptionAreaDisplay {
+    makeSurfaceDisruptionAreaDisplay(
+        areaSquareMeters: acceptedAreaSquareMeters,
+        areaUnitChoice: areaUnitChoice
+    )
+}
+
 public struct SurfaceDisruptionAnnotationView: View {
     @ObservedObject private var model: SurfaceDisruptionAnnotationViewModel
     private let measurementUnitPreferences: MeasurementUnitPreferences
@@ -56,7 +66,11 @@ public struct SurfaceDisruptionAnnotationView: View {
                     )
                 }
 
-                SurfaceDisruptionDecisionSummaryView(summary: model.decisionSummary)
+                SurfaceDisruptionDecisionSummaryView(
+                    summary: model.decisionSummary,
+                    acceptedAreaSquareMeters: model.acceptedAreaSquareMeters,
+                    areaUnitChoice: measurementUnitPreferences.area
+                )
             }
         }
     }
@@ -278,26 +292,46 @@ private struct SurfaceDisruptionDecisionButton: View {
 
 private struct SurfaceDisruptionDecisionSummaryView: View {
     let summary: AnnotationDecisionSummary
+    let acceptedAreaSquareMeters: Double
+    let areaUnitChoice: AreaUnitChoice
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("\(summary.keptCount) kept", bundle: #bundle)
-                .foregroundStyle(.green)
-            Text("·")
-                .accessibilityHidden(true)
-            Text("\(summary.discardedCount) discarded", bundle: #bundle)
-                .foregroundStyle(.red)
-            Text("·")
-                .accessibilityHidden(true)
-            Text("\(summary.exceptionCount) exceptions", bundle: #bundle)
-                .foregroundStyle(.secondary)
+        let areaDisplay = makeSurfaceDisruptionTotalAreaDisplay(
+            acceptedAreaSquareMeters: acceptedAreaSquareMeters,
+            areaUnitChoice: areaUnitChoice
+        )
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("\(summary.keptCount) kept", bundle: #bundle)
+                    .foregroundStyle(.green)
+                Text("·")
+                    .accessibilityHidden(true)
+                Text("\(summary.discardedCount) discarded", bundle: #bundle)
+                    .foregroundStyle(.red)
+                Text("·")
+                    .accessibilityHidden(true)
+                Text("\(summary.exceptionCount) exceptions", bundle: #bundle)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Surface disruption decision summary")
+            .accessibilityValue(
+                "\(summary.keptCount) kept, \(summary.discardedCount) discarded, \(summary.exceptionCount) exceptions"
+            )
+
+            Text(
+                "Total selected area: \(areaDisplay.value, format: .number.precision(.fractionLength(0...3))) \(areaDisplay.symbol)",
+                bundle: #bundle
+            )
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Total selected area")
+            .accessibilityValue(
+                "\(areaDisplay.value, format: .number.precision(.fractionLength(0...3))) \(areaDisplay.unitName)"
+            )
         }
         .font(.subheadline.weight(.semibold))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Surface disruption decision summary")
-        .accessibilityValue(
-            "\(summary.keptCount) kept, \(summary.discardedCount) discarded, \(summary.exceptionCount) exceptions"
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

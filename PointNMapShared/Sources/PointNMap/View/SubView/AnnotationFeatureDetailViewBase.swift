@@ -216,11 +216,11 @@ public struct AnnotationFeatureDetailViewBase<
                     }
                 }
                 
-                if (accessibilityFeature.accessibilityFeatureClass.kind.attributes.contains(.surfaceDisruptionArea)) {
-                    Section(header: Text(AccessibilityFeatureAttribute.surfaceDisruptionArea.displayName(using: measurementUnitPreferences))) {
-                        numberTextFieldView(attribute: .surfaceDisruptionArea)
-                    }
-                }
+//                if (accessibilityFeature.accessibilityFeatureClass.kind.attributes.contains(.surfaceDisruptionArea)) {
+//                    Section(header: Text(AccessibilityFeatureAttribute.surfaceDisruptionArea.displayName(using: measurementUnitPreferences))) {
+//                        numberTextFieldView(attribute: .surfaceDisruptionArea)
+//                    }
+//                }
                 
                 if (accessibilityFeature.accessibilityFeatureClass.kind.attributes.contains(.surfaceDisruptionLength)) {
                     Section(header: Text(AccessibilityFeatureAttribute.surfaceDisruptionLength.displayName(using: measurementUnitPreferences))) {
