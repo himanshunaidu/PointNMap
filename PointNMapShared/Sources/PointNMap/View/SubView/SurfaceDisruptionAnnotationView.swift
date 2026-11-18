@@ -3,13 +3,40 @@
 //  PointNMapShared
 //
 
+import Foundation
 import SwiftUI
+
+public struct SurfaceDisruptionAreaDisplay: Equatable, Sendable {
+    public let value: Double
+    public let symbol: String
+    public let unitName: String
+}
+
+public func makeSurfaceDisruptionAreaDisplay(
+    areaSquareMeters: Double,
+    areaUnitChoice: AreaUnitChoice
+) -> SurfaceDisruptionAreaDisplay {
+    let convertedArea = Measurement(
+        value: areaSquareMeters,
+        unit: UnitArea.squareMeters
+    ).converted(to: areaUnitChoice.unit)
+    return SurfaceDisruptionAreaDisplay(
+        value: convertedArea.value,
+        symbol: areaUnitChoice.symbol,
+        unitName: areaUnitChoice.displayName
+    )
+}
 
 public struct SurfaceDisruptionAnnotationView: View {
     @ObservedObject private var model: SurfaceDisruptionAnnotationViewModel
+    private let measurementUnitPreferences: MeasurementUnitPreferences
 
-    public init(model: SurfaceDisruptionAnnotationViewModel) {
+    public init(
+        model: SurfaceDisruptionAnnotationViewModel,
+        measurementUnitPreferences: MeasurementUnitPreferences = .default
+    ) {
         self.model = model
+        self.measurementUnitPreferences = measurementUnitPreferences
     }
 
     public var body: some View {
@@ -23,7 +50,10 @@ public struct SurfaceDisruptionAnnotationView: View {
                 case .all:
                     SurfaceDisruptionGroupControls(model: model)
                 case .individual:
-                    SurfaceDisruptionIndividualControls(model: model)
+                    SurfaceDisruptionIndividualControls(
+                        model: model,
+                        areaUnitChoice: measurementUnitPreferences.area
+                    )
                 }
 
                 SurfaceDisruptionDecisionSummaryView(summary: model.decisionSummary)
@@ -77,6 +107,7 @@ private struct SurfaceDisruptionGroupControls: View {
 
 private struct SurfaceDisruptionIndividualControls: View {
     @ObservedObject var model: SurfaceDisruptionAnnotationViewModel
+    let areaUnitChoice: AreaUnitChoice
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -102,8 +133,12 @@ private struct SurfaceDisruptionIndividualControls: View {
                 .accessibilityHint("Select a detected surface disruption to review")
 
                 if let region = model.currentRegion {
+                    let areaDisplay = makeSurfaceDisruptionAreaDisplay(
+                        areaSquareMeters: region.areaSquareMeters,
+                        areaUnitChoice: areaUnitChoice
+                    )
                     Text(
-                        "\(region.areaSquareMeters, format: .number.precision(.fractionLength(0...3))) m²",
+                        "Area: \(areaDisplay.value, format: .number.precision(.fractionLength(0...3))) \(areaDisplay.symbol)",
                         bundle: #bundle
                     )
                     .font(.subheadline)
@@ -111,7 +146,7 @@ private struct SurfaceDisruptionIndividualControls: View {
                     .fixedSize()
                     .accessibilityLabel("Area")
                     .accessibilityValue(
-                        "\(region.areaSquareMeters, format: .number.precision(.fractionLength(0...3))) square meters"
+                        "\(areaDisplay.value, format: .number.precision(.fractionLength(0...3))) \(areaDisplay.unitName)"
                     )
                 }
             }
