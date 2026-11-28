@@ -107,22 +107,11 @@ class AnnotationFeatureClassSelectionViewBaseModel: ObservableObject {
     }
 }
 
-enum AnnotationViewBaseReviewScope: Hashable {
-    case all
-    case individual
-}
-
-struct AnnotationViewBaseDecisionSummary: Equatable {
-    let keptCount: Int
-    let discardedCount: Int
-    let exceptionCount: Int
-}
-
 class AnnotationFeatureSelectionViewBaseModel: ObservableObject {
     @Published var instances: [EditableAccessibilityFeature] = []
     @Published var currentIndex: Int? = nil
     @Published var currentFeature: EditableAccessibilityFeature? = nil
-    @Published var reviewScope: AnnotationViewBaseReviewScope = .all
+    @Published var reviewScope: AnnotationReviewScope = .all
 
     private var lastSelectedFeatureID: UUID?
 
@@ -130,9 +119,9 @@ class AnnotationFeatureSelectionViewBaseModel: ObservableObject {
         instances.first?.groupAnnotationDecision ?? .keep
     }
 
-    var decisionSummary: AnnotationViewBaseDecisionSummary {
+    var decisionSummary: AnnotationDecisionSummary {
         instances.reduce(
-            into: AnnotationViewBaseDecisionSummary(
+            into: AnnotationDecisionSummary(
                 keptCount: 0,
                 discardedCount: 0,
                 exceptionCount: 0
@@ -140,14 +129,14 @@ class AnnotationFeatureSelectionViewBaseModel: ObservableObject {
         ) { summary, feature in
             switch feature.effectiveAnnotationDecision {
             case .keep:
-                summary = AnnotationViewBaseDecisionSummary(
+                summary = AnnotationDecisionSummary(
                     keptCount: summary.keptCount + 1,
                     discardedCount: summary.discardedCount,
                     exceptionCount: summary.exceptionCount
                         + (feature.isAnnotationDecisionException ? 1 : 0)
                 )
             case .discard:
-                summary = AnnotationViewBaseDecisionSummary(
+                summary = AnnotationDecisionSummary(
                     keptCount: summary.keptCount,
                     discardedCount: summary.discardedCount + 1,
                     exceptionCount: summary.exceptionCount
@@ -184,7 +173,7 @@ class AnnotationFeatureSelectionViewBaseModel: ObservableObject {
     }
 
     func setReviewScope(
-        _ scope: AnnotationViewBaseReviewScope,
+        _ scope: AnnotationReviewScope,
         currentClass: AccessibilityFeatureClass
     ) throws {
         guard !currentClass.kind.isUniquePerCapture else {
@@ -285,6 +274,7 @@ public struct AnnotationViewBase: View {
     
     @StateObject var featureClassSelectionViewModel = AnnotationFeatureClassSelectionViewBaseModel()
     @StateObject var featureSelectionViewModel = AnnotationFeatureSelectionViewBaseModel()
+    @StateObject private var surfaceDisruptionViewModel = SurfaceDisruptionAnnotationViewModel()
     @State private var isShowingAnnotationFeatureDetailView: Bool = false
     @State private var temporaryVisualizationFeatureID: UUID?
     @State private var temporaryVisualizationResults: AnnotationImageFeatureUpdateResults?
@@ -347,6 +337,18 @@ public struct AnnotationViewBase: View {
         /// But while rendering the picker, we would need to create a new Array of enumerated instances, which would be less efficient.
         .onChange(of: featureSelectionViewModel.currentIndex) { [oldIndex = featureSelectionViewModel.currentIndex] newIndex in
             handleOnInstanceChange(oldIndex: oldIndex, newIndex: newIndex)
+        }
+        .onChange(of: surfaceDisruptionViewModel.reviewMode) { _ in
+            refreshSurfaceDisruptionOverlay()
+        }
+        .onChange(of: surfaceDisruptionViewModel.reviewScope) { _ in
+            refreshSurfaceDisruptionOverlay()
+        }
+        .onChange(of: surfaceDisruptionViewModel.currentRegionID) { _ in
+            refreshSurfaceDisruptionOverlay()
+        }
+        .onChange(of: surfaceDisruptionViewModel.decisionSummary) { _ in
+            refreshSurfaceDisruptionOverlay()
         }
         .sheet(isPresented: $isShowingAnnotationFeatureDetailView) {
             if let currentFeature = featureSelectionViewModel.currentFeature,
@@ -501,29 +503,59 @@ public struct AnnotationViewBase: View {
                     }
                 }
 
+                if isSurfaceDisruptionReviewEligible(for: currentClass) {
+                    surfaceDisruptionModePicker
+                }
+
                 Divider()
 
-                if !currentClass.kind.isUniquePerCapture {
-                    reviewScopePicker(currentClass: currentClass)
-                }
+                if surfaceDisruptionViewModel.reviewMode == .disruptions,
+                   isSurfaceDisruptionReviewEligible(for: currentClass) {
+                    SurfaceDisruptionAnnotationView(
+                        model: surfaceDisruptionViewModel,
+                        measurementUnitPreferences: sharedBaseSettings.measurementUnitPreferences
+                    )
+                } else {
+                    if !currentClass.kind.isUniquePerCapture {
+                        reviewScopePicker(currentClass: currentClass)
+                    }
 
-                if currentClass.kind.isUniquePerCapture
-                    || featureSelectionViewModel.reviewScope == .individual {
-                    individualSelectionView(currentClass: currentClass)
-                }
+                    if currentClass.kind.isUniquePerCapture
+                        || featureSelectionViewModel.reviewScope == .individual {
+                        individualSelectionView(currentClass: currentClass)
+                    }
 
-                if !currentClass.kind.isUniquePerCapture
-                    && featureSelectionViewModel.reviewScope == .individual {
-                    effectiveDecisionView()
-                    Text("Override for this \(currentClass.name.capitalized)")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                    if !currentClass.kind.isUniquePerCapture
+                        && featureSelectionViewModel.reviewScope == .individual {
+                        effectiveDecisionView()
+                        Text("Override for this \(currentClass.name.capitalized)")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
-                annotationOptionsView(currentClass: currentClass)
-                decisionSummaryView(currentClass: currentClass)
+                    annotationOptionsView(currentClass: currentClass)
+                    decisionSummaryView(currentClass: currentClass)
+                }
             }
         }
+    }
+
+    private var surfaceDisruptionModePicker: some View {
+        Picker(
+            "Sidewalk review mode",
+            selection: Binding(
+                get: { surfaceDisruptionViewModel.reviewMode },
+                set: surfaceDisruptionViewModel.setReviewMode
+            )
+        ) {
+            Text("Sidewalk", bundle: #bundle)
+                .tag(SurfaceDisruptionReviewMode.sidewalk)
+            Text("Surface Disruptions", bundle: #bundle)
+                .tag(SurfaceDisruptionReviewMode.disruptions)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("Sidewalk review mode")
+        .accessibilityHint("Switch between reviewing the sidewalk and detected surface disruptions")
     }
 
     private func emptyInstancesView(currentClass: AccessibilityFeatureClass) -> some View {
@@ -583,9 +615,9 @@ public struct AnnotationViewBase: View {
             )
         ) {
             Text("\(AnnotationViewBaseConstants.Texts.allText) (\(featureSelectionViewModel.instances.count))")
-                .tag(AnnotationViewBaseReviewScope.all)
+                .tag(AnnotationReviewScope.all)
             Text(AnnotationViewBaseConstants.Texts.individualText)
-                .tag(AnnotationViewBaseReviewScope.individual)
+                .tag(AnnotationReviewScope.individual)
         }
         .pickerStyle(.segmented)
     }
@@ -825,6 +857,8 @@ public struct AnnotationViewBase: View {
     private func handleOnClassChange() {
         isSegmentationOverlayVisible = true
         isSurfaceAnalysisOverlayVisible = true
+        surfaceDisruptionViewModel.setReviewMode(.sidewalk)
+        surfaceDisruptionViewModel.setRegions([])
 
         do {
             guard let currentClass = featureClassSelectionViewModel.currentClass else {
@@ -848,7 +882,7 @@ public struct AnnotationViewBase: View {
                     if index == accessibilityFeatures.index(before: accessibilityFeatures.endIndex),
                        currentClass.kind.attributes.contains(where: {
                            $0 == .width || $0 == .runningSlope || $0 == .crossSlope
-                               || $0 == .surfaceIntegrity
+                               || $0 == .surfaceIntegrity || $0 == .surfaceDisruptionArea
                        }) {
                         temporaryVisualizationFeatureID = accessibilityFeature.id
                         temporaryVisualizationResults = try makeVisualizationResults(
@@ -862,6 +896,15 @@ public struct AnnotationViewBase: View {
             }
             featureClassSelectionViewModel.setOption(option: .classOption(.default))
             try featureSelectionViewModel.setInstances(accessibilityFeatures, currentClass: currentClass)
+            if currentClass.kind == .sidewalk,
+               selectedAttributesByClass[currentClass, default: []].contains(.surfaceDisruptionArea),
+               let analysis = temporaryVisualizationResults?.surfaceIntegrityWindowAnalysis {
+                let clusteringResult = try SurfaceDisruptionRegionClusterer().cluster(
+                    analysis: analysis,
+                    configuration: .init(minimumWindowCount: 2)
+                )
+                surfaceDisruptionViewModel.setRegions(clusteringResult.regions)
+            }
             if let lastEstimationError {
                 throw AnnotationViewBaseError.attributeEstimationFailed(lastEstimationError)
             }
@@ -893,7 +936,8 @@ public struct AnnotationViewBase: View {
                     index: currentIndex
                 )
                 if currentClass.kind.attributes.contains(where: {
-                    $0 == .width || $0 == .runningSlope || $0 == .crossSlope || $0 == .surfaceIntegrity
+                    $0 == .width || $0 == .runningSlope || $0 == .crossSlope
+                        || $0 == .surfaceIntegrity || $0 == .surfaceDisruptionArea
                 }) {
                     if temporaryVisualizationFeatureID == currentFeature.id,
                        let temporaryVisualizationResults {
@@ -907,7 +951,8 @@ public struct AnnotationViewBase: View {
             try manager.updateFeature(
                 accessibilityFeatureClass: currentClass,
                 selection: selection,
-                updateFeatureResults: updateFeatureResults
+                updateFeatureResults: updateFeatureResults,
+                surfaceDisruptionOverlaySelection: currentSurfaceDisruptionOverlaySelection()
             )
         } catch {
             managerStatusViewModel.update(isFailed: true, error: error, shouldDismiss: false)
@@ -940,6 +985,33 @@ public struct AnnotationViewBase: View {
             projectedPlane: projectedPlane,
             damageDetectionResults: damageDetectionResults,
             surfaceIntegrityWindowAnalysis: surfaceIntegrityWindowAnalysis
+        )
+    }
+
+    private func isSurfaceDisruptionReviewEligible(
+        for featureClass: AccessibilityFeatureClass
+    ) -> Bool {
+        isSurfaceDisruptionReviewAvailable(
+            featureClass: featureClass,
+            selectedAttributes: selectedAttributesByClass[featureClass, default: []],
+            analysis: temporaryVisualizationResults?.surfaceIntegrityWindowAnalysis
+        )
+    }
+
+    private func currentSurfaceDisruptionOverlaySelection() -> SurfaceDisruptionOverlaySelection? {
+        return makeSurfaceDisruptionOverlaySelection(
+            regions: surfaceDisruptionViewModel.regions,
+            reviewScope: surfaceDisruptionViewModel.reviewScope,
+            selectedRegionID: surfaceDisruptionViewModel.currentRegionID,
+            isSelectionVisible: surfaceDisruptionViewModel.reviewMode == .disruptions,
+            decisionForRegion: surfaceDisruptionViewModel.effectiveDecision
+        )
+    }
+
+    private func refreshSurfaceDisruptionOverlay() {
+        handleOnInstanceChange(
+            oldIndex: featureSelectionViewModel.currentIndex,
+            newIndex: featureSelectionViewModel.currentIndex
         )
     }
     
