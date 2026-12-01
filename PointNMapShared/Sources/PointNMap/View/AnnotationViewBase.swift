@@ -310,7 +310,7 @@ public struct AnnotationViewBase: View {
                 if let currentClass = featureClassSelectionViewModel.currentClass {
                     mainContent(currentClass: currentClass)
                 } else {
-                    loadingPageView()
+                    AnnotationPresentationComponents.loadingView()
                 }
             }
             .navigationTitle(AnnotationViewBaseConstants.Texts.annotationViewTitle)
@@ -391,15 +391,6 @@ public struct AnnotationViewBase: View {
         })
     }
     
-    private func loadingPageView() -> some View {
-        VStack {
-            Spacer()
-            Text(AnnotationViewBaseConstants.Texts.loadingPageText)
-            SpinnerView()
-            Spacer()
-        }
-    }
-    
     @ViewBuilder
     private func mainContent(currentClass: AccessibilityFeatureClass) -> some View {
         GeometryReader { geometry in
@@ -452,7 +443,10 @@ public struct AnnotationViewBase: View {
 
             Divider()
 
-            confirmAnnotationButton
+            AnnotationPresentationComponents.confirmationButton(
+                isLastClass: isCurrentIndexLast(),
+                action: confirmAnnotation
+            )
                 .frame(maxWidth: .infinity)
                 .background(.background)
                 .shadow(color: .black.opacity(0.08), radius: 4, y: -2)
@@ -462,49 +456,23 @@ public struct AnnotationViewBase: View {
     @ViewBuilder
     private func annotationControls(currentClass: AccessibilityFeatureClass) -> some View {
         if featureSelectionViewModel.instances.isEmpty {
-            emptyInstancesView(currentClass: currentClass)
+            AnnotationPresentationComponents.emptyInstancesView(
+                featureClass: currentClass
+            )
         } else {
             VStack(spacing: 12) {
-                HStack {
-                    Spacer()
-                    Text("\(AnnotationViewBaseConstants.Texts.currentClassPrefixText): \(currentClass.name)")
-                        .font(.headline)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 30)
-                .overlay(
-                    HStack {
-                        Spacer()
-                        Button(action: {
-                            isShowingAnnotationHelp = true
-                        }) {
-                            Image(systemName: AnnotationViewBaseConstants.Images.infoIcon)
-                                .resizable()
-                                .frame(width: 20, height: 20)
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel("Annotation help")
-                        .accessibilityHint("Explains annotation controls and review choices")
-                        .padding(.trailing, 10)
-                    }
+                AnnotationPresentationComponents.classHeader(
+                    featureClass: currentClass,
+                    onShowHelp: { isShowingAnnotationHelp = true }
                 )
 
-                if #available(iOS 17.0, *) {
-                    TipView(
-                        AnnotationReviewInfoTip(
-                            isUniquePerCapture: currentClass.kind.isUniquePerCapture
-                        ),
-                        arrowEdge: .top
-                    ) { action in
-                        if action.id == AnnotationReviewInfoTip.viewHelpActionID {
-                            isShowingAnnotationHelp = true
-                        }
-                    }
-                }
-
                 if isSurfaceDisruptionReviewEligible(for: currentClass) {
-                    surfaceDisruptionModePicker
+                    AnnotationPresentationComponents.surfaceDisruptionModePicker(
+                        reviewMode: Binding(
+                            get: { surfaceDisruptionViewModel.reviewMode },
+                            set: surfaceDisruptionViewModel.setReviewMode
+                        )
+                    )
                 }
 
                 Divider()
@@ -540,70 +508,17 @@ public struct AnnotationViewBase: View {
         }
     }
 
-    private var surfaceDisruptionModePicker: some View {
-        Picker(
-            "Sidewalk review mode",
-            selection: Binding(
-                get: { surfaceDisruptionViewModel.reviewMode },
-                set: surfaceDisruptionViewModel.setReviewMode
-            )
-        ) {
-            Text("Sidewalk", bundle: #bundle)
-                .tag(SurfaceDisruptionReviewMode.sidewalk)
-            Text("Surface Disruptions", bundle: #bundle)
-                .tag(SurfaceDisruptionReviewMode.disruptions)
-        }
-        .pickerStyle(.segmented)
-        .accessibilityLabel("Sidewalk review mode")
-        .accessibilityHint("Switch between reviewing the sidewalk and detected surface disruptions")
-    }
-
-    private func emptyInstancesView(currentClass: AccessibilityFeatureClass) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "square.dashed")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-
-            Text("No instances of \(currentClass.name.capitalized) were present.")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-    }
-
-    private var confirmAnnotationButton: some View {
-        let isLastClass = isCurrentIndexLast()
-
-        return Button(action: {
-            confirmAnnotation()
-        }) {
-            HStack(spacing: 8) {
-                Text(isLastClass
-                     ? AnnotationViewBaseConstants.Texts.finishText
-                     : AnnotationViewBaseConstants.Texts.nextText)
-                Image(systemName: isLastClass ? "checkmark.seal.fill" : "arrow.right")
-            }
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(.tint, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
-
     private func reviewScopePicker(currentClass: AccessibilityFeatureClass) -> some View {
-        Picker(
-            AnnotationViewBaseConstants.Texts.selectObjectText,
-            selection: Binding(
+        AnnotationPresentationComponents.reviewScopePicker(
+            instanceCount: featureSelectionViewModel.instances.count,
+            reviewScope: Binding(
                 get: { featureSelectionViewModel.reviewScope },
                 set: { scope in
                     do {
-                        try featureSelectionViewModel.setReviewScope(scope, currentClass: currentClass)
+                        try featureSelectionViewModel.setReviewScope(
+                            scope,
+                            currentClass: currentClass
+                        )
                     } catch {
                         managerStatusViewModel.update(
                             isFailed: true,
@@ -613,44 +528,17 @@ public struct AnnotationViewBase: View {
                     }
                 }
             )
-        ) {
-            Text("\(AnnotationViewBaseConstants.Texts.allText) (\(featureSelectionViewModel.instances.count))")
-                .tag(AnnotationReviewScope.all)
-            Text(AnnotationViewBaseConstants.Texts.individualText)
-                .tag(AnnotationReviewScope.individual)
-        }
-        .pickerStyle(.segmented)
+        )
     }
 
     private func individualSelectionView(currentClass: AccessibilityFeatureClass) -> some View {
-        HStack(spacing: 8) {
-            if currentClass.kind.isUniquePerCapture {
-                Text(instanceDisplayName(for: currentClass, index: 0))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Picker(
-                    AnnotationViewBaseConstants.Texts.selectObjectText,
-                    selection: $featureSelectionViewModel.currentIndex
-                ) {
-                    ForEach(featureSelectionViewModel.instances.indices, id: \.self) { featureIndex in
-                        Text(instanceDisplayName(for: currentClass, index: featureIndex))
-                            .tag(featureIndex as Int?)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Button {
-                isShowingAnnotationFeatureDetailView = true
-            } label: {
-                Label(
-                    AnnotationViewBaseConstants.Texts.detailsText,
-                    systemImage: "doc.text"
-                )
-            }
-            .buttonStyle(.bordered)
-            .disabled(featureSelectionViewModel.currentFeature == nil)
-        }
+        AnnotationPresentationComponents.individualSelectionView(
+            featureClass: currentClass,
+            instanceCount: featureSelectionViewModel.instances.count,
+            currentIndex: $featureSelectionViewModel.currentIndex,
+            detailsEnabled: featureSelectionViewModel.currentFeature != nil,
+            onShowDetails: { isShowingAnnotationFeatureDetailView = true }
+        )
     }
 
     @ViewBuilder
@@ -660,138 +548,38 @@ public struct AnnotationViewBase: View {
             let selectedDecision = currentClass.kind.isUniquePerCapture
                 ? featureSelectionViewModel.currentFeature?.effectiveAnnotationDecision
                 : featureSelectionViewModel.currentFeature?.individualAnnotationDecision
-            HStack(spacing: 8) {
-                decisionButton(
-                    title: AnnotationViewBaseConstants.Texts.keepText,
-                    systemImage: AnnotationViewBaseConstants.Images.checkIcon,
-                    decision: .keep,
-                    selectedDecision: selectedDecision
-                ) {
-                    featureSelectionViewModel.setIndividualDecision(.keep)
-                }
-                decisionButton(
-                    title: AnnotationViewBaseConstants.Texts.discardText,
-                    systemImage: "trash",
-                    decision: .discard,
-                    selectedDecision: selectedDecision
-                ) {
-                    featureSelectionViewModel.setIndividualDecision(.discard)
-                }
-            }
+            AnnotationPresentationComponents.decisionControls(
+                selectedDecision: selectedDecision,
+                isGroupAction: false,
+                onKeep: { featureSelectionViewModel.setIndividualDecision(.keep) },
+                onDiscard: { featureSelectionViewModel.setIndividualDecision(.discard) }
+            )
         } else {
-            HStack(spacing: 8) {
-                decisionButton(
-                    title: "\(AnnotationViewBaseConstants.Texts.keepText) All",
-                    systemImage: AnnotationViewBaseConstants.Images.checkIcon,
-                    decision: .keep,
-                    selectedDecision: featureSelectionViewModel.groupDecision
-                ) {
-                    featureSelectionViewModel.setGroupDecision(.keep)
-                }
-                decisionButton(
-                    title: "\(AnnotationViewBaseConstants.Texts.discardText) All",
-                    systemImage: "trash",
-                    decision: .discard,
-                    selectedDecision: featureSelectionViewModel.groupDecision
-                ) {
-                    featureSelectionViewModel.setGroupDecision(.discard)
-                }
-            }
+            AnnotationPresentationComponents.decisionControls(
+                selectedDecision: featureSelectionViewModel.groupDecision,
+                isGroupAction: true,
+                onKeep: { featureSelectionViewModel.setGroupDecision(.keep) },
+                onDiscard: { featureSelectionViewModel.setGroupDecision(.discard) }
+            )
         }
-    }
-
-    private func decisionButton(
-        title: String,
-        systemImage: String,
-        decision: AnnotationDecision,
-        selectedDecision: AnnotationDecision?,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isSelected = selectedDecision == decision
-        let decisionColor: Color = decision == .keep ? .green : .red
-
-        return Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .foregroundStyle(decisionColor)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(decisionColor.opacity(isSelected ? 0.18 : 0.08))
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(
-                            decisionColor.opacity(isSelected ? 1 : 0.3),
-                            lineWidth: isSelected ? 2 : 1
-                        )
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     @ViewBuilder
     private func effectiveDecisionView() -> some View {
         if let currentFeature = featureSelectionViewModel.currentFeature {
-            let decision = currentFeature.effectiveAnnotationDecision
-            let decisionColor: Color = decision == .keep ? .green : .red
-            let sourceText = currentFeature.individualAnnotationDecision == nil
-                ? AnnotationViewBaseConstants.Texts.fromGroupText
-                : AnnotationViewBaseConstants.Texts.individualChoiceText
-
-            HStack(spacing: 12) {
-                Label {
-                    HStack(spacing: 4) {
-                        Text(decision == .keep
-                             ? AnnotationViewBaseConstants.Texts.keepText
-                             : AnnotationViewBaseConstants.Texts.discardText)
-                            .fontWeight(.semibold)
-                        Text("(\(sourceText))")
-                            .foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: decision == .keep
-                          ? AnnotationViewBaseConstants.Images.checkIcon
-                          : "trash")
-                }
-                .foregroundStyle(decisionColor)
-
-                Spacer(minLength: 0)
-
-                Button(AnnotationViewBaseConstants.Texts.useGroupDecisionText) {
-                    featureSelectionViewModel.clearIndividualDecision()
-                }
-                .buttonStyle(.bordered)
-                .disabled(currentFeature.individualAnnotationDecision == nil)
-            }
-            .font(.subheadline)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(decisionColor.opacity(0.1))
+            AnnotationPresentationComponents.effectiveDecisionView(
+                decision: currentFeature.effectiveAnnotationDecision,
+                isOverride: currentFeature.individualAnnotationDecision != nil,
+                onClearOverride: featureSelectionViewModel.clearIndividualDecision
             )
         }
     }
 
     private func decisionSummaryView(currentClass: AccessibilityFeatureClass) -> some View {
-        let summary = featureSelectionViewModel.decisionSummary
-        return HStack(spacing: 8) {
-            Text("\(summary.keptCount) kept")
-                .foregroundStyle(.green)
-            Text("·")
-                .accessibilityHidden(true)
-            Text("\(summary.discardedCount) discarded")
-                .foregroundStyle(.red)
-            if !currentClass.kind.isUniquePerCapture {
-                Text("·")
-                    .accessibilityHidden(true)
-                Text("\(summary.exceptionCount) exceptions")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .font(.subheadline.weight(.semibold))
+        AnnotationPresentationComponents.decisionSummaryView(
+            summary: featureSelectionViewModel.decisionSummary,
+            showsExceptions: !currentClass.kind.isUniquePerCapture
+        )
     }
 
     private func instanceDisplayName(
