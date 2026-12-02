@@ -57,7 +57,6 @@ public struct AnnotationFeatureInlineViewBase<
     @State private var pickerRefreshTrigger = 0
     @State private var numericRefreshTrigger = 0
     @FocusState private var focusedField: AccessibilityFeatureAttribute?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
         accessibilityFeature: Feature,
@@ -148,14 +147,14 @@ public struct AnnotationFeatureInlineViewBase<
     private func attributeSection(
         for attribute: AccessibilityFeatureAttribute
     ) -> some View {
-        inlineSection(title: attribute.displayName(using: measurementUnitPreferences)) {
-            if attribute == .surfaceIntegrity {
+        if attribute == .surfaceIntegrity {
+            inlineSection(title: attribute.displayName(using: measurementUnitPreferences)) {
                 pickerView(attribute: attribute)
                     .focused($focusedField, equals: attribute)
                     .id(pickerRefreshTrigger)
-            } else {
-                numberTextFieldView(attribute: attribute)
             }
+        } else {
+            numberTextFieldView(attribute: attribute)
         }
     }
 
@@ -198,23 +197,27 @@ public struct AnnotationFeatureInlineViewBase<
             currentValue: currentValue,
             calculatedValue: calculatedValue
         )
-        let estimateLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         let _ = numericRefreshTrigger
 
         VStack(alignment: .leading, spacing: 8) {
-            if let errorMessage = attributeErrors[attribute] {
-                Label(errorMessage, systemImage: AnnotationFeatureInlineViewBaseConstants.errorImageName)
-                    .foregroundStyle(.red)
-                    .font(.caption)
-            }
-
-            numberTextField(attribute: attribute)
-
-            estimateLayout {
-                appEstimateView(appEstimate)
+            HStack(alignment: .center, spacing: 8) {
+                Text(attribute.displayName(using: measurementUnitPreferences))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                numberTextField(attribute: attribute)
+                    .frame(minWidth: 72, idealWidth: 96, maxWidth: 120)
+
+                Text("Calc", bundle: #bundle)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+
+                calculatedValueView(appEstimate)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 44, idealWidth: 64, maxWidth: 88, alignment: .leading)
 
                 useAppEstimateButton(
                     attribute: attribute,
@@ -222,6 +225,22 @@ public struct AnnotationFeatureInlineViewBase<
                     canUseAppEstimate: canUseAppEstimate
                 )
             }
+
+            if let errorMessage = attributeErrors[attribute] {
+                Label(errorMessage, systemImage: AnnotationFeatureInlineViewBaseConstants.errorImageName)
+                    .foregroundStyle(.red)
+                    .font(.caption)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.background)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
         }
     }
 
@@ -280,21 +299,16 @@ public struct AnnotationFeatureInlineViewBase<
     }
 
     @ViewBuilder
-    private func appEstimateView(_ appEstimate: Double?) -> some View {
+    private func calculatedValueView(_ appEstimate: Double?) -> some View {
         if let appEstimate {
             Text(
-                "App estimate: \(appEstimate, format: .number.precision(.fractionLength(0...PointNMapConstants.finalAttributePrecision)))",
-                bundle: #bundle,
-                comment: "The numeric attribute value estimated by the app"
+                appEstimate,
+                format: .number.precision(
+                    .fractionLength(0...PointNMapConstants.finalAttributePrecision)
+                )
             )
-            .foregroundStyle(.secondary)
         } else {
-            Text(
-                "App estimate: Unavailable",
-                bundle: #bundle,
-                comment: "Shown when the app could not estimate a numeric attribute value"
-            )
-            .foregroundStyle(.secondary)
+            Text("Unavailable", bundle: #bundle)
         }
     }
 
