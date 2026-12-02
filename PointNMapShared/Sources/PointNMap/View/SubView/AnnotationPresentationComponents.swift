@@ -6,6 +6,26 @@
 import SwiftUI
 import TipKit
 
+enum AnnotationDecisionSource: Equatable {
+    case group
+    case individual
+}
+
+struct AnnotationDecisionControlState: Equatable {
+    let selectedDecision: AnnotationDecision?
+    let source: AnnotationDecisionSource?
+    let showsUseGroupDecision: Bool
+
+    init(
+        groupDecision: AnnotationDecision?,
+        individualDecision: AnnotationDecision?
+    ) {
+        selectedDecision = individualDecision ?? groupDecision
+        source = individualDecision == nil ? .group : .individual
+        showsUseGroupDecision = individualDecision != nil
+    }
+}
+
 public enum AnnotationPresentationComponents {
     @ViewBuilder
     public static func loadingView() -> some View {
@@ -105,9 +125,9 @@ public enum AnnotationPresentationComponents {
             "Select an object",
             selection: reviewScope
         ) {
-            Text("All (\(instanceCount))")
+            Text("Assess All (\(instanceCount))")
                 .tag(AnnotationReviewScope.all)
-            Text("Individual")
+            Text("Assess By Item")
                 .tag(AnnotationReviewScope.individual)
         }
         .pickerStyle(.segmented)
@@ -140,6 +160,7 @@ public enum AnnotationPresentationComponents {
     public static func decisionControls(
         selectedDecision: AnnotationDecision?,
         isGroupAction: Bool,
+        isIndividualChoice: Bool? = nil,
         onKeep: @escaping () -> Void,
         onDiscard: @escaping () -> Void
     ) -> some View {
@@ -149,6 +170,7 @@ public enum AnnotationPresentationComponents {
                 systemImage: "checkmark",
                 decision: .keep,
                 selectedDecision: selectedDecision,
+                isIndividualChoice: isIndividualChoice,
                 action: onKeep
             )
             decisionButton(
@@ -156,6 +178,7 @@ public enum AnnotationPresentationComponents {
                 systemImage: "trash",
                 decision: .discard,
                 selectedDecision: selectedDecision,
+                isIndividualChoice: isIndividualChoice,
                 action: onDiscard
             )
         }
@@ -185,7 +208,7 @@ public enum AnnotationPresentationComponents {
 
             Spacer(minLength: 0)
 
-            Button("Use group decision", action: onClearOverride)
+            Button("Use group choice", action: onClearOverride)
                 .buttonStyle(.bordered)
                 .disabled(!isOverride)
         }
@@ -244,20 +267,40 @@ public enum AnnotationPresentationComponents {
         systemImage: String,
         decision: AnnotationDecision,
         selectedDecision: AnnotationDecision?,
+        isIndividualChoice: Bool?,
         action: @escaping () -> Void
     ) -> some View {
         let isSelected = selectedDecision == decision
         let decisionColor: Color = decision == .keep ? .green : .red
 
         return Button(action: action) {
-            Label(title, systemImage: systemImage)
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if isSelected, let isIndividualChoice {
+                        Text(isIndividualChoice ? "Item choice" : "Group choice")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .accessibilityHidden(true)
+                }
+            }
                 .font(.subheadline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
+                .padding(.horizontal, 12)
                 .foregroundStyle(decisionColor)
                 .background(
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(decisionColor.opacity(isSelected ? 0.18 : 0.08))
+                        .fill(decisionColor.opacity(isSelected ? 0.18 : 0))
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
@@ -269,6 +312,11 @@ public enum AnnotationPresentationComponents {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityValue(
+            isSelected
+                ? (isIndividualChoice == true ? "Selected, individual choice" : "Selected, from group")
+                : "Not selected"
+        )
     }
 
     private static func instanceDisplayName(

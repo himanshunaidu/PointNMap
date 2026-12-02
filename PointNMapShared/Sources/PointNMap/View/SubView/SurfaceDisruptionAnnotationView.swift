@@ -69,7 +69,8 @@ public struct SurfaceDisruptionAnnotationView: View {
                 SurfaceDisruptionDecisionSummaryView(
                     summary: model.decisionSummary,
                     acceptedAreaSquareMeters: model.acceptedAreaSquareMeters,
-                    areaUnitChoice: measurementUnitPreferences.area
+                    areaUnitChoice: measurementUnitPreferences.area,
+                    showsExceptions: model.reviewScope == .all
                 )
             }
         }
@@ -87,9 +88,9 @@ private struct SurfaceDisruptionScopePicker: View {
                 set: model.setReviewScope
             )
         ) {
-            Text("All (\(model.regions.count))", bundle: #bundle)
+            Text("Assess All (\(model.regions.count))", bundle: #bundle)
                 .tag(AnnotationReviewScope.all)
-            Text("Individual", bundle: #bundle)
+            Text("Assess By Item", bundle: #bundle)
                 .tag(AnnotationReviewScope.individual)
         }
         .pickerStyle(.segmented)
@@ -165,24 +166,53 @@ private struct SurfaceDisruptionIndividualControls: View {
                 }
             }
 
-            if let region = model.currentRegion {
-                SurfaceDisruptionEffectiveDecisionView(
-                    decision: model.effectiveDecision(for: region),
-                    isOverride: model.currentIndividualDecision != nil,
-                    clearOverride: model.clearIndividualDecision
+            if model.currentRegion != nil {
+                let decisionState = AnnotationDecisionControlState(
+                    groupDecision: model.groupDecision,
+                    individualDecision: model.currentIndividualDecision
                 )
+                /*
+                if let region = model.currentRegion {
+                    SurfaceDisruptionEffectiveDecisionView(
+                        decision: model.effectiveDecision(for: region),
+                        isOverride: model.currentIndividualDecision != nil,
+                        clearOverride: model.clearIndividualDecision
+                    )
+                }
+                */
+
+                HStack {
+                    Text("This disruption.", bundle: #bundle)
+                        .font(.subheadline.weight(.semibold))
+
+                    Spacer(minLength: 0)
+
+                    if decisionState.showsUseGroupDecision {
+                        Button {
+                            model.clearIndividualDecision()
+                        } label: {
+                            Text("Use group choice", bundle: #bundle)
+                        }
+                        .font(.subheadline)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tint)
+                        .accessibilityHint("Removes the individual choice and applies the disruption group decision")
+                    }
+                }
 
                 HStack(spacing: 8) {
                     SurfaceDisruptionDecisionButton(
                         decision: .keep,
                         isGroupAction: false,
-                        isSelected: model.currentIndividualDecision == .keep,
+                        isSelected: decisionState.selectedDecision == .keep,
+                        isIndividualChoice: decisionState.source == .individual,
                         action: { model.setIndividualDecision(.keep) }
                     )
                     SurfaceDisruptionDecisionButton(
                         decision: .discard,
                         isGroupAction: false,
-                        isSelected: model.currentIndividualDecision == .discard,
+                        isSelected: decisionState.selectedDecision == .discard,
+                        isIndividualChoice: decisionState.source == .individual,
                         action: { model.setIndividualDecision(.discard) }
                     )
                 }
@@ -221,7 +251,7 @@ private struct SurfaceDisruptionEffectiveDecisionView: View {
             Spacer(minLength: 0)
 
             Button(action: clearOverride) {
-                Text("Use Group Decision", bundle: #bundle)
+                Text("Use Group choice", bundle: #bundle)
             }
             .buttonStyle(.bordered)
             .disabled(!isOverride)
@@ -240,36 +270,54 @@ private struct SurfaceDisruptionDecisionButton: View {
     let decision: AnnotationDecision
     let isGroupAction: Bool
     let isSelected: Bool
+    var isIndividualChoice: Bool? = nil
     let action: () -> Void
 
     var body: some View {
         let decisionColor: Color = decision == .keep ? .green : .red
 
         Button(action: action) {
-            Label {
-                if isGroupAction {
-                    if decision == .keep {
-                        Text("Keep All", bundle: #bundle)
-                    } else {
-                        Text("Discard All", bundle: #bundle)
-                    }
-                } else {
-                    if decision == .keep {
+            HStack(spacing: 8) {
+                Image(systemName: decision == .keep ? "checkmark" : "trash")
+
+                VStack(alignment: .leading, spacing: 2) {
+                    if isGroupAction {
+                        if decision == .keep {
+                            Text("Keep All", bundle: #bundle)
+                        } else {
+                            Text("Discard All", bundle: #bundle)
+                        }
+                    } else if decision == .keep {
                         Text("Keep", bundle: #bundle)
                     } else {
                         Text("Discard", bundle: #bundle)
                     }
+
+                    if isSelected, let isIndividualChoice {
+                        Text(
+                            isIndividualChoice ? "Item choice" : "Group choice",
+                            bundle: #bundle
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
                 }
-            } icon: {
-                Image(systemName: decision == .keep ? "checkmark" : "trash")
+
+                Spacer(minLength: 0)
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .accessibilityHidden(true)
+                }
             }
             .font(.subheadline)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
+            .padding(.horizontal, 12)
             .foregroundStyle(decisionColor)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(decisionColor.opacity(isSelected ? 0.18 : 0.08))
+                    .fill(decisionColor.opacity(isSelected ? 0.18 : 0))
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
@@ -281,7 +329,11 @@ private struct SurfaceDisruptionDecisionButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityValue(
+            isSelected
+                ? (isIndividualChoice == true ? "Selected, individual choice" : "Selected, from group")
+                : "Not selected"
+        )
         .accessibilityHint(
             isGroupAction
                 ? "Applies this decision to every surface disruption"
@@ -294,6 +346,7 @@ private struct SurfaceDisruptionDecisionSummaryView: View {
     let summary: AnnotationDecisionSummary
     let acceptedAreaSquareMeters: Double
     let areaUnitChoice: AreaUnitChoice
+    let showsExceptions: Bool
 
     var body: some View {
         let areaDisplay = makeSurfaceDisruptionTotalAreaDisplay(
@@ -309,16 +362,16 @@ private struct SurfaceDisruptionDecisionSummaryView: View {
                     .accessibilityHidden(true)
                 Text("\(summary.discardedCount) discarded", bundle: #bundle)
                     .foregroundStyle(.red)
-                Text("·")
-                    .accessibilityHidden(true)
-                Text("\(summary.exceptionCount) exceptions", bundle: #bundle)
-                    .foregroundStyle(.secondary)
+                if showsExceptions {
+                    Text("·")
+                        .accessibilityHidden(true)
+                    Text("\(summary.exceptionCount) exceptions", bundle: #bundle)
+                        .foregroundStyle(.secondary)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Surface disruption decision summary")
-            .accessibilityValue(
-                "\(summary.keptCount) kept, \(summary.discardedCount) discarded, \(summary.exceptionCount) exceptions"
-            )
+            .accessibilityValue(summaryAccessibilityValue)
 
             Text(
                 "Total selected area: \(areaDisplay.value, format: .number.precision(.fractionLength(0...3))) \(areaDisplay.symbol)",
@@ -332,6 +385,13 @@ private struct SurfaceDisruptionDecisionSummaryView: View {
         }
         .font(.subheadline.weight(.semibold))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var summaryAccessibilityValue: String {
+        if showsExceptions {
+            return "\(summary.keptCount) kept, \(summary.discardedCount) discarded, \(summary.exceptionCount) exceptions"
+        }
+        return "\(summary.keptCount) kept, \(summary.discardedCount) discarded"
     }
 }
 
