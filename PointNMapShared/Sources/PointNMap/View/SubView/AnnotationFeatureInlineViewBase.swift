@@ -1,5 +1,5 @@
 //
-//  AnnotationFeatureInlineEditor.swift
+//  AnnotationFeatureInlineViewBase.swift
 //  PointNMapShared
 //
 
@@ -39,12 +39,12 @@ func annotationFeatureInlineCanUseEstimate(
         != calculatedValue.roundedForFinalAttribute()
 }
 
-private enum AnnotationFeatureInlineEditorConstants {
+private enum AnnotationFeatureInlineViewBaseConstants {
     static let invalidText = "Invalid"
     static let errorImageName = "exclamationmark.triangle.fill"
 }
 
-public struct AnnotationFeatureInlineEditor<
+public struct AnnotationFeatureInlineViewBase<
     Feature: EditableAccessibilityFeatureProtocol,
     LocationContent: View
 >: View {
@@ -205,7 +205,7 @@ public struct AnnotationFeatureInlineEditor<
 
         VStack(alignment: .leading, spacing: 8) {
             if let errorMessage = attributeErrors[attribute] {
-                Label(errorMessage, systemImage: AnnotationFeatureInlineEditorConstants.errorImageName)
+                Label(errorMessage, systemImage: AnnotationFeatureInlineViewBaseConstants.errorImageName)
                     .foregroundStyle(.red)
                     .font(.caption)
             }
@@ -346,7 +346,7 @@ public struct AnnotationFeatureInlineEditor<
                   let numericValue = attributeValue.displayNumericValue(
                     using: measurementUnitPreferences
                   ) else {
-                return AnnotationFeatureInlineEditorConstants.invalidText
+                return AnnotationFeatureInlineViewBaseConstants.invalidText
             }
             return numericValue.formatted(
                 .number.precision(
