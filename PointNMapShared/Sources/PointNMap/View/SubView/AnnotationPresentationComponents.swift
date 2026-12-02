@@ -282,7 +282,7 @@ public enum AnnotationPresentationComponents {
                     if isSelected, let isIndividualChoice {
                         Text(isIndividualChoice ? "Item choice" : "Group choice")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+//                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -300,7 +300,7 @@ public enum AnnotationPresentationComponents {
                 .foregroundStyle(decisionColor)
                 .background(
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(decisionColor.opacity(isSelected ? 0.18 : 0))
+                        .fill(decisionColor.opacity(isSelected ? 0.05 : 0))
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)

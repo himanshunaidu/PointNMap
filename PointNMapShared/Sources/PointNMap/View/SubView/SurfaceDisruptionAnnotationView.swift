@@ -299,7 +299,7 @@ private struct SurfaceDisruptionDecisionButton: View {
                             bundle: #bundle
                         )
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+//                        .foregroundStyle(.secondary)
                     }
                 }
 
@@ -317,7 +317,7 @@ private struct SurfaceDisruptionDecisionButton: View {
             .foregroundStyle(decisionColor)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(decisionColor.opacity(isSelected ? 0.18 : 0))
+                    .fill(decisionColor.opacity(isSelected ? 0.05 : 0))
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
