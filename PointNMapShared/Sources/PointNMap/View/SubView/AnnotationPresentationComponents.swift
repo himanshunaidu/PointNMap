@@ -117,35 +117,22 @@ public enum AnnotationPresentationComponents {
     public static func individualSelectionView(
         featureClass: AccessibilityFeatureClass,
         instanceCount: Int,
-        currentIndex: Binding<Int?>,
-        detailsEnabled: Bool,
-        onShowDetails: @escaping () -> Void
+        currentIndex: Binding<Int?>
     ) -> some View {
-        HStack(spacing: 8) {
-            if featureClass.kind.isUniquePerCapture {
-                Text(instanceDisplayName(for: featureClass, index: 0))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Picker(
-                    "Select an object",
-                    selection: currentIndex
-                ) {
-                    ForEach(0..<instanceCount, id: \.self) { featureIndex in
-                        Text(instanceDisplayName(for: featureClass, index: featureIndex))
-                            .tag(featureIndex as Int?)
-                    }
-                }
+        if featureClass.kind.isUniquePerCapture {
+            Text(instanceDisplayName(for: featureClass, index: 0))
                 .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Picker(
+                "Select an object",
+                selection: currentIndex
+            ) {
+                ForEach(0..<instanceCount, id: \.self) { featureIndex in
+                    Text(instanceDisplayName(for: featureClass, index: featureIndex))
+                        .tag(featureIndex as Int?)
+                }
             }
-
-            Button(action: onShowDetails) {
-                Label(
-                    "Details",
-                    systemImage: "doc.text"
-                )
-            }
-            .buttonStyle(.bordered)
-            .disabled(!detailsEnabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
