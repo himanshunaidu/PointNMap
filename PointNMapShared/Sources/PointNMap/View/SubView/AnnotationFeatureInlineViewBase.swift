@@ -70,11 +70,11 @@ public struct AnnotationFeatureInlineViewBase<
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            inlineSection(title: AnnotationViewBaseConstants.Texts.featureDetailViewIdKey) {
-                Text(accessibilityFeature.id.uuidString)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
+//            inlineSection(title: AnnotationViewBaseConstants.Texts.featureDetailViewIdKey) {
+//                Text(accessibilityFeature.id.uuidString)
+//                    .foregroundStyle(.secondary)
+//                    .textSelection(.enabled)
+//            }
 
             locationContent(accessibilityFeature)
 
@@ -210,14 +210,14 @@ public struct AnnotationFeatureInlineViewBase<
                 numberTextField(attribute: attribute)
                     .frame(minWidth: 72, idealWidth: 96, maxWidth: 120)
 
-                Text("Calc", bundle: #bundle)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-
-                calculatedValueView(appEstimate)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minWidth: 44, idealWidth: 64, maxWidth: 88, alignment: .leading)
+//                Text("Calc", bundle: #bundle)
+//                    .foregroundStyle(.secondary)
+//                    .fixedSize()
+//
+//                calculatedValueView(appEstimate)
+//                    .foregroundStyle(.secondary)
+//                    .fixedSize(horizontal: false, vertical: true)
+//                    .frame(minWidth: 44, idealWidth: 64, maxWidth: 88, alignment: .leading)
 
                 useAppEstimateButton(
                     attribute: attribute,
